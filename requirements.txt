@@ -1,0 +1,39 @@
+# ── Core Data ──────────────────────────────────────────────
+pandas==2.2.2
+numpy==1.26.4
+faker==24.11.0
+pyarrow==15.0.2          # Parquet read/write
+duckdb==0.10.3           # Analytical database
+
+# ── Streaming ──────────────────────────────────────────────
+kafka-python==2.0.2      # Kafka producer / consumer
+
+# ── Machine Learning ───────────────────────────────────────
+scikit-learn==1.4.2
+xgboost==2.0.3
+shap==0.45.1
+torch==2.3.0             # PyTorch for Autoencoder
+mlflow==2.13.0           # Experiment tracking
+evidently==0.4.30        # Data drift monitoring
+
+# ── Agentic AI ─────────────────────────────────────────────
+langchain==0.2.3
+langchain-community==0.2.3
+langgraph==0.1.14
+ollama==0.2.1            # Local LLM (free)
+
+# ── Backend API ────────────────────────────────────────────
+fastapi==0.111.0
+uvicorn==0.30.1
+pydantic==2.7.4
+
+# ── Dashboard ──────────────────────────────────────────────
+streamlit==1.35.0
+plotly==5.22.0
+streamlit-autorefresh==1.0.1
+
+# ── Dev Tools ──────────────────────────────────────────────
+pytest==8.2.2
+python-dotenv==1.0.1
+loguru==0.7.2            # Better logging
+httpx==0.27.0            # Async HTTP client for tests

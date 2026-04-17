@@ -1,272 +1,302 @@
-# Spend Intelligence — Anomaly Detection System
 # Customer Spend Intelligence + Agentic Diagnosis System
 
-> Real-time spend anomaly detection with multi-agent AI diagnosis.  
-> Built to replicate what Amex, Razorpay, and PhonePe do internally — detecting spend drops, diagnosing root causes, generating business narratives.
+An end-to-end project for interview conversations with American Express, Goldman Sachs, and similar teams.
 
-[![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
-[![Kafka](https://img.shields.io/badge/Kafka-7.5-red)](https://kafka.apache.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.111-green)](https://fastapi.tiangolo.com)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.35-FF4B4B)](https://streamlit.io)
+This system simulates transaction streams, detects spend anomalies across customer segments, diagnoses the likely root cause with model-backed evidence, and produces a plain-English business narrative through an agent pipeline.
 
-**Live Demo:** [your-huggingface-space-url]
+## Why this project works for interviews
 
----
+It directly matches the kind of problem the Amex professional described:
 
-## What This System Does
+- monitor spend at scale
+- break a movement down by segment
+- explain which group moved and why
+- convert the analysis into a business story
+- gate GenAI behind confidence thresholds
 
-A credit card company detects that travel spend has dropped 34% in the past 7 days.
-This system:
+It also fits GS-style internal analytics language:
 
-1. **Detects** the anomaly automatically using a PyTorch Autoencoder
-2. **Diagnoses** which customer segment caused it using XGBoost + SHAP
-3. **Explains** why with a plain-English business narrative written by an LLM agent
-4. **Escalates** to human review when confidence is below threshold (safe GenAI)
+- low-latency alerting
+- explainable models on tabular data
+- internal dashboard instead of a consumer product
+- reproducible pipeline with MLflow and DuckDB
 
-This is the exact workflow described by an Amex data scientist:
-> *"If travel spend goes down → break down by age/income/score → Gen Z spends less → write the story."*
+## System flow
 
----
-
-## Architecture
-
-```
-Kafka Stream → PySpark Features → DuckDB → Anomaly Detector (PyTorch)
-                                                     ↓
-                                            LangGraph Agents:
-                                            Monitor → Diagnosis → Narrative
-                                                          ↓
-                                                    FastAPI → Streamlit
-```
-
-### System Layers
-
-| Layer | Technology | Why This Choice |
-|-------|-----------|-----------------|
-| Streaming | Apache Kafka | Industry standard for financial event streams. Used by Razorpay, PhonePe. |
-| Processing | PySpark Structured Streaming | Handles high-throughput feature aggregation. |
-| Storage | DuckDB + Parquet | OLAP engine — 100x faster than PostgreSQL for analytical queries. |
-| Anomaly Detection | PyTorch Autoencoder | Unsupervised — no labels needed. Learns spend correlations across 7 categories. |
-| Segmentation | K-Means | Interpretable clusters. Silhouette score validates k=5. |
-| Diagnosis | XGBoost + SHAP | Tabular ML + explainability. Amex interviews ask about this specifically. |
-| Experiment Tracking | MLflow | Full model lifecycle. Logs every training run with metrics. |
-| Drift Monitoring | Evidently AI | Detects when live data distribution shifts from training data. |
-| Agents | LangGraph | Multi-agent graph with conditional routing on confidence score. |
-| LLM | Ollama (llama3) | Free, local, private. No API costs. |
-| Backend | FastAPI | Async, auto-docs at /docs, Pydantic validation. |
-| Dashboard | Streamlit + Plotly | ML-native, deployable, shows SHAP charts + LLM output. |
-| Infra | Docker Compose | One-command startup for all services. |
-
----
-
-## Model Selection Rationale
-
-### PyTorch Autoencoder for Anomaly Detection
-- **Why unsupervised**: No labelled anomaly data available (rare in production)
-- **Why autoencoder over Isolation Forest**: Learns correlations between 7 spend categories simultaneously. When travel drops but dining is stable, the reconstruction error captures this inconsistency.
-- **Threshold**: Set at 95th percentile of training reconstruction error → 5% false positive rate
-
-### XGBoost for Spend Drop Diagnosis
-- **Why XGBoost over neural network**: Tabular data with demographic features responds better to tree-based models. Interpretability via SHAP is critical for business use.
-- **Why not logistic regression**: Non-linear interactions between age + income + city_type. A 22-year-old with low income in metro behaves differently from a 22-year-old with high income in tier2.
-- **Metrics**: PR-AUC prioritised over ROC-AUC due to class imbalance (few customers actually drop spend)
-
-### K-Means for Customer Segmentation
-- **Why K-Means**: Simple, interpretable, fast. Business stakeholders can understand "5 clusters" with named profiles.
-- **Why k=5**: Elbow method + silhouette score. Tested k=2..8.
-- **Features scaled**: Critical — income (₹2L-200L) would dominate age (18-75) without StandardScaler.
-
-### Safe GenAI Design
-- LLM Narrative Agent only triggers when `anomaly_confidence > 0.75`
-- Below threshold → escalates to human review queue
-- Prevents hallucinated business narratives from reaching leadership
-
----
-
-## Project Structure
-
-```
-spend_intelligence/
-├── config/
-│   └── settings.py          # All configuration in one place
-├── src/
-│   ├── kafka/
-│   │   └── data_simulator.py    # Transaction generator + Kafka producer
-│   ├── spark/
-│   │   └── database.py          # DuckDB setup + SQL baselines
-│   ├── ml/
-│   │   ├── anomaly_detector.py  # PyTorch Autoencoder
-│   │   └── segmentation_diagnosis.py  # K-Means + XGBoost + SHAP
-│   ├── agents/
-│   │   └── agent_pipeline.py    # LangGraph multi-agent system
-│   ├── api/
-│   │   └── main.py              # FastAPI backend
-│   └── dashboard/
-│       └── app.py               # Streamlit dashboard
-├── data/
-│   ├── raw/             # Parquet files (customers, transactions)
-│   ├── processed/       # DuckDB database
-│   └── models/          # Saved ML models + scalers
-├── docker/
-│   ├── docker-compose.yml
-│   └── Dockerfile.python
-├── tests/
-├── requirements.txt
-└── README.md
+```text
+Synthetic transactions / Kafka stream
+    ->
+DuckDB + feature windows
+    ->
+PyTorch autoencoder + statistical change scoring
+    ->
+Anomaly alerts
+    ->
+Diagnosis engine (KMeans + XGBoost + SHAP)
+    ->
+Narrative agent
+    ->
+Human review if confidence is low
 ```
 
----
+## What it detects
 
-## Quick Start
+The project is not limited to a single "Gen Z travel drop" example. The synthetic generator currently injects multiple scenarios:
 
-### Option A — Full Docker Setup (recommended)
+1. young urban travel pullback
+2. premium shopping surge
+3. healthcare average-ticket spike
+4. tier-3 utilities volume collapse
+
+The detector also classifies several anomaly types:
+
+- `spend_drop`
+- `spend_spike`
+- `volume_collapse`
+- `volume_surge`
+- `avg_ticket_drop`
+- `avg_ticket_spike`
+
+## Model choices and why
+
+### 1. PyTorch autoencoder for anomaly detection
+
+Why we use it:
+
+- anomaly labels are rare, so unsupervised learning is realistic
+- it learns cross-category spend patterns, not just single-column thresholds
+- it helps answer "does this whole segment behaviour look unusual?"
+
+What it does:
+
+- builds daily spend vectors for each segment across categories
+- learns what normal segment behaviour looks like
+- scores recent segment behaviour by reconstruction error
+
+Why it matters:
+
+- a pure threshold can catch a drop
+- the autoencoder helps detect unusual overall wallet mix as well
+
+### 2. KMeans for customer segmentation
+
+Why we use it:
+
+- easy to explain in interviews
+- fast on tabular customer behaviour data
+- good for naming customer profiles in business language
+
+What it does:
+
+- groups customers into five interpretable clusters
+- supports phrases like "affluent travel-heavy customers" or "stable family wallet"
+
+### 3. XGBoost + SHAP for diagnosis
+
+Why we use it:
+
+- strong fit for tabular customer data
+- better business explainability than a black-box neural net for this stage
+- SHAP gives driver-level evidence instead of only a label
+
+What it does:
+
+- learns which customer/category combinations are likely to show severe change
+- scores impacted customers for a selected alert
+- explains the main drivers behind the movement
+
+### 4. Safe GenAI design
+
+The narrative agent only auto-runs when alert confidence is above the configured threshold.
+
+Below that threshold, the system routes the alert to human review.
+
+This is important interview language:
+
+- GenAI is being used to summarize evidence, not invent evidence
+- uncertain cases are escalated instead of fully automated
+
+## Project structure
+
+```text
+config/
+  settings.py
+src/
+  agents/
+    agent_pipeline.py
+  api/
+    main.py
+  dashboard/
+    app.py
+  kafka/
+    data_simulator.py
+  ml/
+    anomaly_detector.py
+    segmentation_diagnosis.py
+  spark/
+    database.py
+data/
+  raw/
+  processed/
+  models/
+setup_and_run.py
+README.md
+```
+
+## Step-by-step guide
+
+This is the easiest way to explain the project in an interview:
+
+### Step 1. Generate realistic customer and transaction data
+
+Why:
+
+- real card transaction data is private
+- synthetic data lets us test controlled anomaly scenarios
+- we can create several business situations, not just one example
+
+Command:
 
 ```bash
-git clone https://github.com/yourname/spend-intelligence
-cd spend_intelligence
-
-# Start Kafka + all services
-docker-compose -f docker/docker-compose.yml up -d
-
-# With Ollama LLM (optional)
-docker-compose -f docker/docker-compose.yml --profile with-llm up -d
+python src/kafka/data_simulator.py
 ```
 
-### Option B — Local Python Setup
+### Step 2. Load everything into DuckDB and compute baselines
 
-**Step 1: Install dependencies**
-```bash
-pip install -r requirements.txt
-```
+Why:
 
-**Step 2: Generate data**
-```bash
-python src/kafka/data_simulator.py --mode generate --anomaly
-```
+- anomaly detection needs a stable baseline
+- DuckDB is ideal for local analytical queries and time-based aggregations
 
-**Step 3: Set up database**
+Command:
+
 ```bash
 python src/spark/database.py
 ```
 
-**Step 4: Train ML models**
+### Step 3. Train the anomaly detector
+
+Why:
+
+- we want a model that learns normal segment behaviour without labels
+
+Command:
+
 ```bash
 python src/ml/anomaly_detector.py
+```
+
+### Step 4. Train segmentation and diagnosis models
+
+Why:
+
+- segmentation tells us which customer groups exist
+- diagnosis tells us which customers are driving a detected move and why
+
+Command:
+
+```bash
 python src/ml/segmentation_diagnosis.py
 ```
 
-**Step 5: Start services** (3 terminals)
+### Step 5. Run the full setup in one command
+
+Why:
+
+- this is the fastest path for demos
+- it regenerates data, rebuilds the database, trains models, seeds alerts, and runs an agent preview
+
+Command:
+
 ```bash
-# Terminal 1 — API
+python setup_and_run.py
+```
+
+## How to run the interface
+
+After setup, open three terminals from the project root.
+
+### Terminal 1 - FastAPI
+
+```bash
 uvicorn src.api.main:app --reload --port 8000
+```
 
-# Terminal 2 — Dashboard
-streamlit run src/dashboard/app.py
+### Terminal 2 - Streamlit
 
-# Terminal 3 — MLflow UI
+```bash
+streamlit run src/dashboard/app.py --server.port 8501
+```
+
+### Terminal 3 - MLflow
+
+```bash
 mlflow ui --port 5000
 ```
 
-**Step 6: Install Ollama (for narrative agent)**
+Optional for local LLM narratives:
+
 ```bash
-# macOS/Linux
-curl -fsSL https://ollama.ai/install.sh | sh
-ollama pull llama3
 ollama serve
+ollama pull llama3
 ```
 
-### Access Points
-- **Dashboard:** http://localhost:8501
-- **API Docs:** http://localhost:8000/docs
-- **MLflow UI:** http://localhost:5000
+Open:
 
----
+- Dashboard: `http://localhost:8501`
+- API docs: `http://localhost:8000/docs`
+- MLflow: `http://localhost:5000`
 
+## What to show in the dashboard
 
-> "I built a real-time spend intelligence system. Transactions stream through Kafka at 100/sec. PySpark computes 5-minute rolling features per customer segment and writes them to DuckDB. A PyTorch Autoencoder then scores each window — high reconstruction error means the current spend pattern doesn't match the historical norm. When an anomaly is detected with confidence above 0.75, a LangGraph multi-agent system kicks off: a Diagnosis Agent runs XGBoost with SHAP to find which customer segment drove the drop and why, then a Narrative Agent uses llama3 to write a plain-English business report — exactly like what an Amex analyst would produce for senior leadership."
+### Executive Monitor
 
-**"Why I chose XGBoost over a neural network?"**
-> "Tabular demographic data — age, income, credit score, city type — responds better to tree-based methods. Trees naturally capture non-linear interactions like 'Gen Z with low income in metro behaves differently than Gen Z with high income in tier2.' More importantly, XGBoost gives me SHAP values for every prediction. In a financial context, you can't just say 'the model flagged this customer' — you need to explain why. SHAP tells a business stakeholder that age_group=gen_z contributed 0.42 to the spend drop prediction."
+Show:
 
-**"What is safe GenAI design?"**
-> "The Narrative Agent only runs when anomaly confidence exceeds 0.75. Below that, the system escalates to a human reviewer. LLMs can hallucinate convincing but wrong explanations — in a financial system, a fabricated narrative sent to senior leadership is dangerous. So we add a confidence gate. The LLM enhances the analyst's work, it doesn't replace human judgment on uncertain cases."
+- open anomalies
+- category trend
+- anomaly type mix
+- ranked alert feed
 
----
+Explain:
 
-## Technologies Used
+- this is the monitoring layer
+- it answers "what changed and how serious is it?"
 
-`Python 3.11` · `Apache Kafka` · `PySpark` · `DuckDB` · `PyTorch` · `XGBoost` · `SHAP` · `Scikit-learn` · `MLflow` · `Evidently AI` · `LangGraph` · `LangChain` · `Ollama (llama3)` · `FastAPI` · `Streamlit` · `Plotly` · `Docker`
+### Scenario Explorer
 
----
+Show:
 
-*Built targeting internships at American Express · Razorpay · PhonePe · Goldman Sachs · CRED*
+- supported scenario library
+- customer segment map
+- spend heatmap by age group and category
 
-## What This Is
-A production-grade financial spend anomaly detection system that:
-- **Detects 12 different anomaly types** across transactions
-- **Explains WHY** each anomaly happened (not just that it did)
-- Uses **4 detection layers**: Statistical Rules + Isolation Forest + PyTorch Autoencoder + XGBoost
-- Provides a **full interactive dashboard** with drill-downs by segment, category, city, channel
+Explain:
 
-## Why This Architecture
-| Model | Why Used |
-|-------|----------|
-| Statistical Rules | Fast, interpretable, catches threshold violations |
-| Isolation Forest | Unsupervised — no labels needed, catches multi-dim outliers |
-| PyTorch Autoencoder | Trained on normal-only data, reconstruction error = anomaly score |
-| XGBoost | Supervised, best precision, provides feature importance for explanations |
+- the project is broader than one story
+- multiple scenarios are covered by the same platform
 
-**We don't pick one model — we ensemble all 4** because different anomalies need different detectors.
+### Agent Diagnosis
 
-## Anomaly Types Detected
-1. Category Collapse (e.g. Travel spend drops 60%)
-2. Segment Spend Drop (e.g. GenZ spending falls)
-3. Geographic Spike (e.g. unusual city concentration)
-4. Merchant Concentration (fraud signal)
-5. Night-Time Anomaly (2–5AM spike)
-6. Velocity Attack (many small rapid txns)
-7. High-Value Outlier (single huge transaction)
-8. Credit Utilisation Surge
-9. Channel Shift (online vs in-store flip)
-10. Income-Spend Mismatch
-11. Weekday Spend Spike (pattern reversal)
-12. Boomer Segment Decline
+Show:
 
-## Setup & Run
+- structured evidence for one alert
+- top impacted segment
+- SHAP driver chart
+- business narrative
 
-### Step 1 — Install dependencies
-```bash
-pip install -r requirements.txt
-```
+Explain:
 
-### Step 2 — Run the dashboard
-```bash
-python dashboard/app.py
-```
+- this is where raw data becomes an analyst-grade story
 
-### Step 3 — Open browser
-```
-http://127.0.0.1:8050
-```
+## Strong interview summary
 
-## Dashboard Pages
-| Page | What You'll See |
-|------|----------------|
-| Executive Overview | KPIs, spend timeline, anomaly distribution |
-| Live Transaction Feed | Every flagged transaction with filter/sort |
-| Anomaly Drill-Down | Pick any anomaly type — see full breakdown + explanations |
-| Segment Intelligence | Baseline vs current heatmaps and comparison charts |
-| Model Explainer | Feature importance, ensemble logic, model comparisons |
+You can say:
 
-## Project Structure
-```
-spend_intel/
-├── data/
-│   └── generator.py      # Transaction data generator with 12 anomaly injections
-├── engine/
-│   └── detector.py       # 4-layer detection engine + explanation system
-├── dashboard/
-│   └── app.py            # Full Dash interactive frontend
-└── requirements.txt
-```
+> I built a spend intelligence system that monitors transaction behaviour, detects anomalies across customer segments, diagnoses the likely cause using explainable ML, and generates a business narrative through an agent pipeline. I used a PyTorch autoencoder for unsupervised anomaly detection, KMeans for interpretable segmentation, and XGBoost plus SHAP for diagnosis. The system supports multiple anomaly types and only lets the GenAI narrative run automatically when confidence is high; otherwise it escalates to a human reviewer.
 
+## Practical notes
+
+- Kafka is included as an optional stream source, but the local demo works fully without needing a live broker.
+- DuckDB is the local analytical store; in production this design maps naturally to Snowflake, BigQuery, or an internal warehouse.
+- The current data is synthetic by design, which is the right trade-off for portfolio and placement work.
